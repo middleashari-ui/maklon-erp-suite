@@ -1,116 +1,150 @@
-# Security Guidelines for codeguide-starter
+# Security Guidelines for Maklon-ERP-Suite
 
-This document defines mandatory security principles and implementation best practices tailored to the **codeguide-starter** repository. It aligns with Security-by-Design, Least Privilege, Defense-in-Depth, and other core security tenets. All sections reference specific areas of the codebase (e.g., `/app/api/auth/route.ts`, CSS files, environment configuration) to ensure practical guidance.
-
----
-
-## 1. Security by Design
-
-• Embed security from day one: review threat models whenever adding new features (e.g., new API routes, data fetching).
-• Apply “secure defaults” in Next.js configuration (`next.config.js`), enabling strict mode and disabling debug flags in production builds.
-• Maintain a security checklist in your PR template to confirm that each change has been reviewed against this guideline.
+This document defines the security best practices and requirements for the **maklon-erp-suite**—a full-stack Next.js application tailored for Cosmetic Contract Manufacturing. It aligns with core security principles to ensure a robust, resilient, and compliant ERP platform.
 
 ---
 
-## 2. Authentication & Access Control
+## 1. Security by Design & Secure Defaults
 
-### 2.1 Password Storage
-- Use **bcrypt** (or Argon2) with a per-user salt to hash passwords in `/app/api/auth/route.ts`.
-- Enforce a strong password policy on both client and server: minimum 12 characters, mixed case, numbers, and symbols.
-
-### 2.2 Session Management
-- Issue sessions via Secure, HttpOnly, SameSite=strict cookies. Do **not** expose tokens to JavaScript.
-- Implement absolute and idle timeouts. For example, invalidate sessions after 30 minutes of inactivity.
-- Protect against session fixation by regenerating session IDs after authentication.
-
-### 2.3 Brute-Force & Rate Limiting
-- Apply rate limiting at the API layer (e.g., using `express-rate-limit` or Next.js middleware) on `/api/auth` to throttle repeated login attempts.
-- Introduce exponential backoff or temporary lockout after N failed attempts.
-
-### 2.4 Role-Based Access Control (Future)
-- Define user roles in your database model (e.g., `role = 'user' | 'admin'`).
-- Enforce server-side authorization checks in every protected route (e.g., in `dashboard/layout.tsx` loader functions).
+- **Threat Modeling**: Identify and document key assets (user data, inventory records, financial entries) and threat vectors (injection, unauthorized access, data leakage) before implementation.
+- **Secure Defaults**:
+  - Enable HTTPS redirects (`next.config.js` and server-level).
+  - Set `NODE_ENV=production` in deployment; disable verbose logging and debug flags.
+  - Default to deny access on all new API routes until explicitly authorized.
+- **Least Privilege**:
+  - Database user: grant only `SELECT`, `INSERT`, `UPDATE`, `DELETE` on ERP tables; no admin DDL in production.
+  - Docker containers: run as non-root user; drop unnecessary Linux capabilities.
 
 ---
 
-## 3. Input Handling & Processing
+## 2. Authentication, Session & Role-Based Access Control (RBAC)
 
-### 3.1 Validate & Sanitize All Inputs
-- On **client** (`sign-up/page.tsx`, `sign-in/page.tsx`): perform basic format checks (email regex, password length).
-- On **server** (`/app/api/auth/route.ts`): re-validate inputs with a schema validator (e.g., `zod`, `Joi`).
-- Reject or sanitize any unexpected fields to prevent injection attacks.
+### 2.1 Robust Authentication
 
-### 3.2 Prevent Injection
-- If you introduce a database later, always use parameterized queries or an ORM (e.g., Prisma) rather than string concatenation.
-- Avoid dynamic `eval()` or template rendering with unsanitized user input.
+- Use `better-auth` with the following configurations:
+  - Enforce strong password policy: minimum 12 characters, mixed case, digits, symbols.
+  - Store passwords with Argon2id or bcrypt (unique per-user salt).
+- Ensure secure session cookies:
+  - `HttpOnly`, `Secure`, `SameSite=Strict`.
+  - Regenerate session identifiers upon login and privilege escalation.
+  - Set idle and absolute timeouts (e.g., 15 min idle, 8 hr absolute).
+- Implement Multi-Factor Authentication (MFA) for key roles (e.g., finance, system administrator).
 
-### 3.3 Safe Redirects
-- When redirecting after login or logout, validate the target against an allow-list to prevent open redirects.
+### 2.2 Role-Based Access Control
+
+- Define roles (e.g., `admin`, `warehouse_manager`, `accountant`, `qc_inspector`) in the database.
+- Enforce server-side checks in every API route:
+  ```ts
+  // /app/api/finance/ledger/route.ts
+  import { requireRole } from '@/lib/auth';
+
+  export async function POST(req) {
+    const user = await requireRole(req, ['accountant', 'admin']);
+    // proceed with ledger entry creation
+  }
+  ```
+- Do not trust client-provided role claims; always fetch permissions from the session store or database.
+
+---
+
+## 3. API & Business Logic Security
+
+- **HTTPS Everywhere**: All internal and external calls must use TLS 1.2+ with HSTS.
+- **Parameterized Queries & ORM Safety**:
+  - Use Drizzle ORM or prepared statements to prevent SQL injection.
+  - Validate all `where` and `orderBy` inputs (e.g., column names) against allow-lists.
+- **Input Validation**:
+  - Use `zod` or `Yup` schemas to validate and sanitize JSON payloads.
+  - Enforce strict types on API handlers (TypeScript + runtime checks).
+- **Rate Limiting & Throttling**:
+  - Implement rate limits per IP or per user on sensitive endpoints (e.g., login, order creation).
+- **CORS**:
+  - Allow only authorized origins (e.g., ERP web domain) with specific HTTP methods.
+- **CSRF Protection**:
+  - Use anti-CSRF tokens for all state-changing POST/PUT/DELETE requests.
 
 ---
 
 ## 4. Data Protection & Privacy
 
-### 4.1 Encryption & Secrets
-- Enforce HTTPS/TLS 1.2+ for all front-end ↔ back-end communications.
-- Never commit secrets—use environment variables and a secrets manager (e.g., AWS Secrets Manager, Vault).
-
-### 4.2 Sensitive Data Handling
-- Do ​not​ log raw passwords, tokens, or PII in server logs. Mask or redact any user identifiers.
-- If storing PII in `data.json` or a future database, classify it and apply data retention policies.
-
----
-
-## 5. API & Service Security
-
-### 5.1 HTTPS Enforcement
-- In production, redirect all HTTP traffic to HTTPS (e.g., via Vercel’s redirect rules or custom middleware).
-
-### 5.2 CORS
-- Configure `next.config.js` or API middleware to allow **only** your front-end origin (e.g., `https://your-domain.com`).
-
-### 5.3 API Versioning & Minimal Exposure
-- Version your API routes (e.g., `/api/v1/auth`) to handle future changes without breaking clients.
-- Return only necessary fields in JSON responses; avoid leaking internal server paths or stack traces.
+- **Encryption in Transit**: Enforce TLS for all client–server and service–database communications.
+- **Encryption at Rest**:
+  - Enable Transparent Data Encryption (TDE) in PostgreSQL or use encrypted volumes.
+- **Sensitive Data Handling**:
+  - Never store PII or API keys in plaintext.
+  - Use a secrets manager (e.g., HashiCorp Vault, AWS Secrets Manager) for database credentials, JWT signing keys, external API tokens.
+- **Logging & Masking**:
+  - Omit or mask sensitive fields (passwords, credit card numbers, social security) in logs and API error messages.
+  - Implement structured logging (JSON) and centralized log aggregation (ELK, CloudWatch).
 
 ---
 
-## 6. Web Application Security Hygiene
+## 5. Frontend Security Practices
 
-### 6.1 CSRF Protection
-- Use anti-CSRF tokens for any state-changing API calls. Integrate Next.js CSRF middleware or implement synchronizer tokens stored in cookies.
-
-### 6.2 Security Headers
-- In `next.config.js` (or a custom server), add these headers:
+- **Output Encoding**:
+  - Escape all user-provided data in React components to prevent XSS.
+  - Use libraries like `DOMPurify` if rendering arbitrary HTML.
+- **Content Security Policy (CSP)**:
+  - Serve a strict CSP header (`script-src 'self' https://trusted-cdn.com`, `object-src 'none'`).
+- **Secure Headers**:
   - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
   - `X-Content-Type-Options: nosniff`
   - `X-Frame-Options: DENY`
-  - `Referrer-Policy: no-referrer-when-downgrade`
-  - `Content-Security-Policy`: restrict script/style/src to self and trusted CDNs.
-
-### 6.3 Secure Cookies
-- Set `Secure`, `HttpOnly`, `SameSite=Strict` on all cookies. Avoid storing sensitive data in `localStorage`.
-
-### 6.4 Prevent XSS
-- Escape or encode all user-supplied data in React templates. Avoid `dangerouslySetInnerHTML` unless content is sanitized.
+  - `Referrer-Policy: same-origin`
+- **Cookie Storage**: Avoid `localStorage` for tokens; rely on HttpOnly cookies or in-memory storage with short TTLs.
 
 ---
 
-## 7. Infrastructure & Configuration Management
+## 6. Infrastructure & Deployment Security
 
-- Harden your hosting environment (e.g., Vercel/Netlify) by disabling unnecessary endpoints (GraphQL/GraphiQL playgrounds in production).
-- Rotate secrets and API keys regularly via your secrets manager.
-- Maintain minimal privileges: e.g., database accounts should only have read/write on required tables.
-- Keep Node.js, Next.js, and all system packages up to date.
-
----
-
-## 8. Dependency Management
-
-- Commit and maintain `package-lock.json` to guarantee reproducible builds.
-- Integrate a vulnerability scanner (e.g., GitHub Dependabot, Snyk) to monitor and alert on CVEs in dependencies.
-- Trim unused packages; each added library increases the attack surface.
+- **Container Hardening**:
+  - Use minimal base images (e.g., `node:18-alpine`).
+  - Scan images for CVEs (Trivy, Clair) and rebuild on vulnerability alerts.
+- **Configuration Management**:
+  - Store infrastructure as code (Terraform, CloudFormation) with secure defaults and immutable infrastructure patterns.
+- **Network Security**:
+  - Expose only necessary ports (80/443) via a web proxy (Nginx, Envoy).
+  - Place databases in private subnets; restrict inbound access to application servers.
+- **Secrets Management**: Mount secrets at runtime using the platform’s secret injection mechanism; do not bake them into images.
 
 ---
 
-Adherence to these guidelines will ensure that **codeguide-starter** remains secure, maintainable, and resilient as it evolves. Regularly review and update this document to reflect new threats and best practices.
+## 7. Dependency & Change Management
+
+- **Dependency Vetting**:
+  - Use lockfiles (`package-lock.json`) and pin direct dependencies.
+  - Regularly audit with `npm audit` or Snyk.
+- **Automated Scanning**:
+  - Integrate SCA tools in CI (GitHub Actions, GitLab CI) to catch new CVEs.
+- **Library Updates**:
+  - Apply minor and patch upgrades automatically; schedule quarterly reviews for major upgrades.
+
+---
+
+## 8. Monitoring, Incident Response & Audit
+
+- **Real-Time Monitoring**:
+  - Track application performance, error rates (Prometheus/Grafana, Datadog).
+- **Audit Trails**:
+  - Log all changes to inventory, financial ledgers, and user privileges with timestamps and user IDs.
+- **Alerting & Incident Response**:
+  - Define alerts for suspicious activities (multiple failed logins, excessive rate-limit hits).
+  - Maintain an incident response playbook covering containment, eradication, and post-mortem.
+
+---
+
+## 9. Developer and Operational Best Practices
+
+- **Secure Coding Standards**: Enforce linting rules (ESLint, Prettier) including security plugins (eslint-plugin-security).
+- **Code Reviews**: Require at least one security-focused reviewer per PR for critical modules (auth, inventory, finance).
+- **Testing**:
+  - Unit tests for all business logic (e.g., FIFO, COGS calculations).
+  - Integration/E2E tests (Playwright/Cypress) simulating real user workflows.
+- **Secrets in CI**:
+  - Use CI/CD secret stores; revoke tokens upon employee offboarding.
+- **Continuous Hardening**:
+  - Periodic penetration tests and code audits by external security teams.
+
+---
+
+By adhering to these guidelines, the **maklon-erp-suite** will achieve a defense-in-depth posture, ensuring data integrity, confidentiality, and availability for a mission-critical cosmetic manufacturing ERP system.

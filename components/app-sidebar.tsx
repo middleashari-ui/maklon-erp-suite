@@ -19,6 +19,12 @@ import {
   IconSearch,
   IconSettings,
   IconUsers,
+  IconShoppingCart,
+  IconPackage,
+  IconBuildingFactory,
+  IconCoins,
+  IconTruck,
+  IconFileSpreadsheet,
 } from "@tabler/icons-react"
 
 import { NavDocuments } from "@/components/nav-documents"
@@ -39,28 +45,28 @@ const staticData = {
   navMain: [
     {
       title: "Dashboard",
-      url: "#",
+      url: "/dashboard",
       icon: IconDashboard,
     },
     {
-      title: "Lifecycle",
-      url: "#",
-      icon: IconListDetails,
+      title: "Sales & CRM",
+      url: "/dashboard/sales",
+      icon: IconShoppingCart,
     },
     {
-      title: "Analytics",
-      url: "#",
-      icon: IconChartBar,
+      title: "Inventory",
+      url: "/dashboard/inventory",
+      icon: IconPackage,
     },
     {
-      title: "Projects",
-      url: "#",
-      icon: IconFolder,
+      title: "Manufacturing",
+      url: "/dashboard/manufacturing",
+      icon: IconBuildingFactory,
     },
     {
-      title: "Team",
-      url: "#",
-      icon: IconUsers,
+      title: "Finance",
+      url: "/dashboard/finance",
+      icon: IconCoins,
     },
   ],
   navClouds: [

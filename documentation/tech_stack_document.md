@@ -1,90 +1,111 @@
-# Tech Stack Document
-
-This document explains the key technologies chosen for the **codeguide-starter** project. It’s written in everyday language so anyone—technical or not—can understand why each tool was picked and how it supports the application.
+# maklon-erp-suite Tech Stack Document
 
 ## 1. Frontend Technologies
-The frontend is everything the user sees and interacts with. For this project, we’ve used:
 
-- **Next.js (App Router)**
-  - A React framework that makes page routing, server-side rendering, and API routes very simple.
-  - Enhances user experience by pre-rendering pages on the server or at build time, leading to faster initial load.
-- **React 18**
-  - The underlying library for building user interfaces with reusable components.
-  - Provides a smooth, interactive experience thanks to its virtual DOM and modern hooks.
-- **TypeScript**
-  - A superset of JavaScript that adds types (labels for data).
-  - Helps catch errors early during development and makes the code easier to maintain.
-- **CSS (globals.css & theme.css)**
-  - **globals.css** applies base styles (fonts, colors, resets) across the entire app.
-  - **dashboard/theme.css** defines the look and feel specific to the dashboard area.
-  - This separation keeps styles organized and avoids accidental style conflicts.
+We chose a modern set of tools to build the user interface so that it looks great, loads quickly, and is easy to extend:
 
-By combining these tools, we have a clear structure (Next.js folders for pages and layouts), safer code (TypeScript), and flexible styling with vanilla CSS.
+- **Next.js (App Router)**  
+  Provides the backbone of our frontend, handling page routes, server-side rendering, and fast loading by default.
+- **React**  
+  Lets us build the UI as small, reusable pieces (components) for lists, forms, buttons, and more.
+- **Tailwind CSS**  
+  A utility-first styling tool that speeds up design by giving us ready-made classes for common styles (color, spacing, layout).
+- **shadcn/ui**  
+  A ready-to-use component library (data tables, date pickers, form fields) that integrates smoothly with Tailwind, so we don’t have to reinvent the wheel.
+- **TypeScript**  
+  A typed version of JavaScript that helps catch errors early and makes it simpler to understand how data flows through the UI.
+
+How these choices enhance user experience:
+
+- Consistent look and feel thanks to Tailwind and shadcn/ui components.
+- Faster initial load and page transitions powered by Next.js.
+- Clear, maintainable code structure with React and TypeScript.
 
 ## 2. Backend Technologies
-The backend handles data, user accounts, and the logic behind the scenes. Our choices here are:
 
-- **Next.js API Routes**
-  - Allows us to write server-side code (`route.ts` files) alongside our frontend in the same project.
-  - Runs on Node.js, so we can handle requests like sign-up, sign-in, and data fetching in one place.
-- **Node.js Runtime**
-  - The JavaScript environment on the server that executes our API routes.
-- **bcrypt** (npm package)
-  - A library for hashing passwords securely before storing them.
-  - Ensures that even if someone got access to our data, raw passwords aren’t visible.
-- **(Optional) NextAuth.js or JWT**
-  - While this starter kit shows a custom authentication flow, it can easily integrate services like NextAuth.js for email-based login or JWT (JSON Web Tokens) for stateless sessions.
+Our backend stack focuses on reliable data handling, secure user management, and clear business logic:
 
-These components work together to receive user credentials, verify or store them securely, manage sessions or tokens, and deliver protected data back to the frontend.
+- **Next.js API Routes**  
+  Let us write server-side endpoints right alongside our frontend code. These routes handle all critical operations (inventory updates, financial calculations, etc.).
+- **better-auth**  
+  A complete authentication solution for sign-up, sign-in, and sign-out flows. It provides a secure foundation for adding role-based access controls (e.g., warehouse manager, accountant).
+- **PostgreSQL**  
+  A mature, feature-rich relational database that stores all our data (products, orders, inventory, general ledger entries).
+- **Drizzle ORM**  
+  A type-safe layer between our code and the database. It ensures our database queries match our TypeScript types, reducing runtime errors when dealing with complex schemas (batches with expiration dates, cost calculations, work orders).
+- **TypeScript**  
+  Ensures end-to-end type safety from the API layer through to the database, making data models and business rules easier to understand and maintain.
+
+How these pieces work together:
+
+1. A user makes a request in the browser (e.g., issue materials to a work order).  
+2. Next.js API Route receives the request, checks permissions via better-auth, and runs business logic (FIFO selection, cost calculations).  
+3. Drizzle ORM translates our TypeScript-based queries into SQL for PostgreSQL.  
+4. The database transaction runs atomically (all or nothing), ensuring data stays consistent.
 
 ## 3. Infrastructure and Deployment
-Infrastructure covers where and how we host the app, as well as how changes get delivered:
 
-- **Git & GitHub**
-  - Version control system (Git) and remote hosting (GitHub) keep track of all code changes and allow team collaboration.
-- **Vercel (or Netlify)**
-  - A popular hosting service optimized for Next.js, with one-click deployments and global content delivery.
-  - Automatically rebuilds and deploys the site whenever code is pushed to the main branch.
-- **GitHub Actions (CI/CD)**
-  - Automates tasks like linting (ESLint), formatting (Prettier), and running any tests you add.
-  - Ensures that only clean, tested code goes live.
+To keep the project reliable, reproducible, and easy to deploy, we use:
 
-Together, these tools provide a reliable, scalable setup where every code change is tested and deployed quickly, with minimal manual work.
+- **Docker**  
+  Containerizes the entire application and database, so every developer and deployment environment runs the same setup.
+- **Git & GitHub**  
+  Version control system to track changes, collaborate, and manage code reviews.
+- **CI/CD Pipeline (e.g., GitHub Actions)**  
+  Automates testing and deployment: every commit can trigger linting, unit tests, and, on passing, a deploy to a staging or production environment.
+- **Cloud Hosting (Any Docker-friendly Platform)**  
+  The container image can be deployed to services like AWS ECS, Azure Container Instances, or a Kubernetes cluster—whichever best fits your organization.
+
+These choices ensure:
+
+- Consistent development environments for all team members.
+- Automated checks that guard against regressions.
+- Simple, repeatable deployments with minimal manual steps.
 
 ## 4. Third-Party Integrations
-While this starter kit is minimal by design, it already includes or can easily add:
 
-- **bcrypt**
-  - For secure password hashing (included as an npm dependency).
-- **NextAuth.js** (optional)
-  - A full-featured authentication library supporting email/password, OAuth, and more.
-- **Sentry or LogRocket** (optional)
-  - For real-time error tracking and performance monitoring in production.
+Currently, the starter kit focuses on core ERP capabilities without external service dependencies. As the project grows, you might consider integrating:
 
-These integrations help extend the app’s capabilities without building every feature from scratch.
+- **Sentry or LogRocket** for real-time error tracking and user session logging.
+- **Analytics tools** (e.g., Google Analytics or Plausible) for usage insights on dashboard widgets.
+- **Email service** (e.g., SendGrid or Mailgun) to send order confirmations, stock alerts, and reminders.
+
+Each integration would be plugged into our Next.js API Routes or server-side utilities, keeping sensitive keys secure.
 
 ## 5. Security and Performance Considerations
-We’ve baked in several measures to keep users safe and the app running smoothly:
 
-Security:
-- Passwords are never stored in plain text—bcrypt hashes them with a random salt.
-- API routes can implement CSRF protection and input validation to block malicious requests.
-- Session tokens or cookies are marked secure and HttpOnly to prevent theft via JavaScript.
+Security Measures:
 
-Performance:
-- Server-side rendering (SSR) and static site generation (SSG) in Next.js deliver pages faster.
-- Code splitting and lazy-loaded components ensure users only download what they need.
-- Global CSS and theme files are small and cached by the browser for quick repeat visits.
+- **Authentication & Role-Based Access Control** via better-auth to protect sensitive routes and data.
+- **Server-Side Business Logic** ensures all calculations (FIFO, cost of goods sold, ledger entries) run on the server, out of reach from client manipulation.
+- **Environment Variables** stored securely (e.g., in GitHub Secrets or AWS Parameter Store) to keep database and API keys private.
+- **Database Transactions** through Drizzle ORM to guarantee atomic updates when multiple tables change together.
 
-These strategies work together to give users a fast, secure experience every time.
+Performance Optimizations:
+
+- **Server-Side Rendering (SSR)** and **Incremental Static Regeneration (ISR)** via Next.js for fast page loads.
+- **Code Splitting** and **Lazy Loading** to load only what’s needed for each screen.
+- **Tailwind Purge** to remove unused CSS, keeping stylesheets small.
+- **Connection Pooling** in PostgreSQL to handle high concurrency without opening too many database connections.
 
 ## 6. Conclusion and Overall Tech Stack Summary
-In building **codeguide-starter**, we chose technologies that:
 
-- Align with modern web standards (Next.js, React, TypeScript).
-- Provide a clear, file-based project structure for rapid onboarding.
-- Offer built-in support for server-side rendering, API routes, and static assets.
-- Emphasize security through password hashing, session management, and safe defaults.
-- Enable easy scaling and future enhancements via modular code and optional integrations.
+In summary, the **maklon-erp-suite** uses a carefully selected, modern stack:
 
-This stack strikes a balance between simplicity for newcomers and flexibility for experienced teams. It accelerates development of a secure authentication flow and a polished dashboard, while leaving room to plug in databases, test suites, and advanced features as the project grows.
+- Frontend: Next.js, React, Tailwind CSS, shadcn/ui, TypeScript
+- Backend: Next.js API Routes, better-auth, PostgreSQL, Drizzle ORM, TypeScript
+- Infrastructure: Docker, Git & GitHub, CI/CD (GitHub Actions), Cloud container hosting
+
+These technologies align perfectly with the goals of a Cosmetic Contract Manufacturing ERP:  
+• Rapid development of data-driven interfaces  
+• Robust, type-safe data modeling and business logic  
+• Secure, server-side calculations to maintain regulatory and financial compliance  
+• Scalable, repeatable deployments for growing teams
+
+Unique aspects that set this project apart:
+
+- **Type-Safe End-to-End**: From UI components down to database queries, TypeScript and Drizzle ORM keep models aligned.
+- **Modular, App Router Structure**: Makes it straightforward to add new ERP modules (Sales, Inventory, Manufacturing, Finance) without breaking existing code.
+- **Containerized Workflows**: Docker ensures ‘it works on my machine’ becomes ‘it works everywhere.’
+
+With this foundation, the team can dive straight into building the detailed functionality—BOM definitions, purchase orders, work orders, cost calculations, and financial reporting—securely and efficiently.
