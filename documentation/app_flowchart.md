@@ -1,14 +1,25 @@
 flowchart TD
-  Start[Landing Page]
-  SignUpPage[Sign Up Page]
-  SignInPage[Sign In Page]
-  AuthAPI[Authentication API Endpoint]
-  DashboardPage[Dashboard Page]
-  Start -->|Select Sign Up| SignUpPage
-  Start -->|Select Sign In| SignInPage
-  SignUpPage -->|Submit Credentials| AuthAPI
-  SignInPage -->|Submit Credentials| AuthAPI
-  AuthAPI -->|Success| DashboardPage
-  AuthAPI -->|Error| SignUpPage
-  AuthAPI -->|Error| SignInPage
-  DashboardPage -->|Click Logout| Start
+    A[Start] --> B[User Authentication]
+    B --> C{Auth Success}
+    C -->|Yes| D[Dashboard]
+    C -->|No| E[Login Page]
+    D --> F[Sales Module]
+    D --> G[Procurement Module]
+    D --> H[Manufacturing Module]
+    D --> I[Finance Module]
+    F --> J[Create Purchase Order]
+    J --> K[API Create PO]
+    K --> L[DB Updates]
+    G --> M[Receive Materials]
+    M --> N[API Receive Goods]
+    N --> O[Record Batch ED and Cost]
+    H --> P[Create Work Order]
+    P --> Q[Issue Materials]
+    Q --> R[API Issue Materials]
+    R --> S[FIFO Valuation]
+    S --> T[Update Inventory and WO Status]
+    I --> U[Generate Ledger Entries]
+    U --> V[API Gen Ledger]
+    V --> L
+    D --> W[Logout]
+    W --> E

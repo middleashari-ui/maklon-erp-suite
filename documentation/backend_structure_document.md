@@ -1,179 +1,225 @@
-# Backend Structure Document
+# Backend Structure Document for maklon-erp-suite
 
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
+This document describes the backend setup for the Maklon ERP system. It covers the architecture, database, APIs, hosting, infrastructure, security, monitoring, and maintenance. By the end, you will understand how every piece fits together.
 
 ## 1. Backend Architecture
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+### Overall Design
+- The backend is built with Next.js API Routes, running on Node.js. Each API route lives under `/app/api` and handles a specific business function.  
+- We use the serverless or containerized model, so each endpoint can scale independently.
+- The business logic (e.g., FIFO calculations, cost of goods sold) lives on the server side to ensure data integrity and security.
 
-- **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
+### Frameworks and Patterns
+- Next.js App Router for page rendering and API routes in one unified framework.  
+- Drizzle ORM for a type-safe interface to PostgreSQL. Our database schema definitions in TypeScript match the SQL schema exactly.  
+- Docker for containerization, ensuring consistent environments in development and production.
 
-- **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
-
-- **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+### Scalability, Maintainability, and Performance
+- **Scalability:** Each API route can be scaled horizontally (additional containers or serverless function instances).  
+- **Maintainability:** Modular project layout (`/app`, `/db`, `/components`, `/lib`) keeps code organized by domain (sales, inventory, manufacturing, finance).  
+- **Performance:** Critical queries are optimized with proper indexing. Caching layers (Redis) handle frequent lookups like inventory levels.  
 
 ## 2. Database Management
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+### Database Technology
+- We use **PostgreSQL**, a robust relational database.  
+- **Drizzle ORM** provides a type-safe mapping between TypeScript models and SQL tables.
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
-
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+### Data Structure and Practices
+- Data is normalized into distinct tables: users, roles, materials, inventory lots, work orders, general ledger entries, etc.  
+- We use database transactions for multi-step operations (e.g., issuing materials for a work order) to ensure atomicity.  
+- Indexes on key columns (`expiration_date`, `batch_number`, `user_id`) speed up queries.  
+- Migration scripts in `/db/migrations` keep the schema in sync across environments.
 
 ## 3. Database Schema
 
-### Human-Readable Format
+Below is a human-readable overview, followed by SQL definitions.
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
+### Human-Readable Schema
+- **users**: Stores user accounts and links to roles.  
+- **roles**: Defines permissions (e.g., warehouse_manager, accountant).  
+- **materials**: Master list of raw and packaging materials.  
+- **purchase_orders**: Records of supplier orders.  
+- **purchase_order_items**: Line items for each purchase order.  
+- **boms**: Bill of Materials for finished products.  
+- **inventory_lots**: Tracks material batches with batch number, expiration date, quantity, and unit cost.  
+- **work_orders**: Production orders for finished goods.  
+- **work_order_items**: Materials issued to each work order.  
+- **general_ledger_entries**: Financial journal entries (COGS, inventory, sales, etc.).
 
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
-
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
-
-### SQL Schema (PostgreSQL)
+### PostgreSQL Schema (SQL)
 ```sql
--- Users table
+CREATE TABLE roles (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(50) UNIQUE NOT NULL
+);
+
 CREATE TABLE users (
   id SERIAL PRIMARY KEY,
   email VARCHAR(255) UNIQUE NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  role_id INT REFERENCES roles(id),
+  created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Sessions table
-CREATE TABLE sessions (
+CREATE TABLE materials (
   id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  name VARCHAR(100) NOT NULL,
+  unit VARCHAR(20) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
+CREATE TABLE purchase_orders (
   id SERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+  supplier VARCHAR(100) NOT NULL,
+  order_date DATE NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
 );
-```  
+
+CREATE TABLE purchase_order_items (
+  id SERIAL PRIMARY KEY,
+  purchase_order_id INT REFERENCES purchase_orders(id),
+  material_id INT REFERENCES materials(id),
+  quantity NUMERIC(12, 2) NOT NULL,
+  unit_cost NUMERIC(12, 2) NOT NULL
+);
+
+CREATE TABLE boms (
+  id SERIAL PRIMARY KEY,
+  product_name VARCHAR(100) NOT NULL,
+  version INT DEFAULT 1,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE inventory_lots (
+  id SERIAL PRIMARY KEY,
+  material_id INT REFERENCES materials(id),
+  batch_number VARCHAR(50) NOT NULL,
+  expiration_date DATE NOT NULL,
+  quantity NUMERIC(12, 2) NOT NULL,
+  unit_cost NUMERIC(12, 2) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE work_orders (
+  id SERIAL PRIMARY KEY,
+  product_name VARCHAR(100) NOT NULL,
+  quantity NUMERIC(12, 2) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE work_order_items (
+  id SERIAL PRIMARY KEY,
+  work_order_id INT REFERENCES work_orders(id),
+  inventory_lot_id INT REFERENCES inventory_lots(id),
+  quantity_used NUMERIC(12, 2) NOT NULL,
+  cost NUMERIC(12, 2) NOT NULL
+);
+
+CREATE TABLE general_ledger_entries (
+  id SERIAL PRIMARY KEY,
+  account VARCHAR(100) NOT NULL,
+  debit NUMERIC(14, 2) DEFAULT 0,
+  credit NUMERIC(14, 2) DEFAULT 0,
+  description TEXT,
+  entry_date TIMESTAMP DEFAULT NOW()
+);
+```
 
 ## 4. API Design and Endpoints
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+We follow REST conventions. All routes live under `/app/api`.
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
+### Authentication
+- `POST /api/auth/sign-up`: Create a new user.  
+- `POST /api/auth/sign-in`: Login and return a session token.  
+- `POST /api/auth/sign-out`: Invalidate the session.
 
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+### User & Roles
+- `GET /api/users`: List users (admin only).  
+- `GET /api/users/:id`: Get user details.  
+- `PUT /api/users/:id`: Update a user (role changes).
+
+### Materials & Inventory
+- `GET /api/materials`: List all materials.  
+- `POST /api/materials`: Add a new material.  
+- `GET /api/inventory-lots`: List inventory batches.  
+- `POST /api/inventory-lots`: Receive a new batch (records batch number, expiration date, cost).
+
+### Purchase Orders
+- `GET /api/purchase-orders`: List orders.  
+- `POST /api/purchase-orders`: Create an order with items.  
+- `PUT /api/purchase-orders/:id/status`: Update order status.
+
+### Bill of Materials
+- `GET /api/boms`: List BOMs.  
+- `POST /api/boms`: Create a new BOM.  
+- `PUT /api/boms/:id`: Update BOM details.
+
+### Work Orders
+- `GET /api/work-orders`: List work orders.  
+- `POST /api/work-orders`: Create a new work order.  
+- `POST /api/work-orders/:id/issue-materials`: Issue materials via FIFO.  
+- `PUT /api/work-orders/:id/status`: Update status (e.g., completed).
+
+### General Ledger
+- `GET /api/ledger-entries`: List financial entries.  
+- `POST /api/ledger-entries`: Create a manual journal entry.  
 
 ## 5. Hosting Solutions
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+- We use **Docker** containers for consistent deployments.  
+- Recommended cloud: **AWS ECS** (Elastic Container Service) or **AWS Fargate** for serverless containers.  
+- Static assets (images, icons) served via **Amazon S3** + **CloudFront CDN** for fast delivery.
 
-- **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+Benefits:
+- High availability with auto-scaling.  
+- Pay-as-you-go: only pay for what you use.  
+- Built-in monitoring and security features in AWS.
 
 ## 6. Infrastructure Components
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
+- **Load Balancer**: AWS Application Load Balancer distributes traffic across containers.  
+- **Caching**: Redis (Elasticache) caches inventory queries and session data.  
+- **CDN**: CloudFront for serving static assets globally with low latency.  
+- **Message Queue** (optional): SQS for decoupling long-running tasks (e.g., bulk ledger entry generation).
 
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
-
-- **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
-
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
-
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+These work together to ensure fast response times, high throughput, and resilience to failures.
 
 ## 7. Security Measures
 
-- **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
-
-- **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
-
-- **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
+- **Authentication & Authorization**: `better-auth` library manages sessions, password hashing, and role-based access control.  
+- **HTTPS Everywhere**: TLS certificates (AWS Certificate Manager) enforce encrypted connections.  
+- **Data Encryption**: At-rest encryption for PostgreSQL and S3 buckets.  
+- **Environment Variables**: Secrets (DB credentials, API keys) stored in AWS Secrets Manager or Parameter Store.  
+- **Input Validation & Sanitization**: All API inputs are validated to prevent SQL injection and XSS attacks.
+- **Audit Logging**: All critical operations (inventory changes, financial entries) are logged for compliance.
 
 ## 8. Monitoring and Maintenance
 
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
+### Monitoring Tools
+- **AWS CloudWatch**: Tracks CPU, memory, and container health.  
+- **Datadog / New Relic**: Application performance monitoring (APM) for detailed traces.  
+- **Log Aggregation**: Fluentd or AWS FireLens collects logs into CloudWatch Logs or Elasticsearch.
 
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
-
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
-
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
+### Maintenance Strategies
+- **Automated Backups**: Daily PostgreSQL backups with point-in-time recovery.  
+- **Rolling Deployments**: Canary or blue/green deployments to minimize downtime.  
+- **Regular Updates**: Schedule maintenance windows for OS, Docker, and library updates.  
+- **Health Checks**: Liveness and readiness probes for containers to auto-restart unhealthy instances.
 
 ## 9. Conclusion and Overall Backend Summary
 
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+The backend for maklon-erp-suite uses Next.js API Routes on Node.js, PostgreSQL with Drizzle ORM, and Docker. This combination delivers a scalable, secure, and maintainable foundation for the Maklon ERP system. Key strengths include:
+
+- **Type-Safe Database**: Drizzle ORM prevents schema mismatches.  
+- **Modular API Design**: Clear separation of concerns for each ERP module.  
+- **Robust Security**: Role-based access, encryption, and audit logging.  
+- **Reliable Hosting**: AWS services with auto-scaling and high availability.  
+- **Monitoring & Maintenance**: Automated tools keep the system healthy and up-to-date.
+
+With this setup, developers can confidently build sales, inventory, manufacturing, and finance modules on top of a rock-solid backend.  
+
+**End of Document**
